@@ -1,0 +1,37 @@
+schema_version: "1.2"
+plugin_id: "before_she_wakes"
+name: "冰冷的她醒来之前"
+version: "0.2.2"
+engine_api_version: "^2.0"
+author: "AI Tabletop Engine contributors"
+license: "MIT"
+description: "3 至 6 人身份牌局。打出、调和或质疑手牌，在监禁与调和结算后按优先顺决定胜利者。"
+tags: ["身份", "卡牌", "推理", "轻策略"]
+category: "card_board"
+kind: "wasm"
+wasm_entry: "plugin.wasm"
+sandbox_limits:
+  max_memory_mb: 8
+  max_fuel_per_call: 10000000
+players:
+  min: 3
+  max: 6
+modes:
+  supports_local_solo: true
+  supports_remote_multiplayer: true
+  supports_all_ai_sim: true
+  requires_ai_gm: false
+capabilities:
+  floor_modes: ["sequential"]
+  channels: ["turn", "public"]
+  chat_policy:
+    free_channels: [public]
+    action_speech: [face, doubt, take_harmony]
+    max_length: 500
+    ai_replies: true
+  guest_install_required: false
+permissions:
+  network_access: false
+  filesystem_scope: "plugin_assets_ro"
+integrity:
+  content_sha256: null

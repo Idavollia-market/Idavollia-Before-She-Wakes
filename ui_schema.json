@@ -1,0 +1,158 @@
+{
+  "schema_version": "1.2",
+  "phase_labels": {
+    "play": "出牌",
+    "over": "终局"
+  },
+  "rules_guide": {
+    "title": "怎么玩《冰冷的她醒来之前》",
+    "sections": [
+      {
+        "heading": "流程",
+        "paragraphs": [
+          "房主在建房时选择标准或混沌难度。洗匀对应人数的牌，全部发给玩家。持有学生会长的人公开宣告，并由该玩家先手，之后顺时针进行。",
+          "轮到你时，从手牌打出一张：正面朝上发动能力，背面放进中央调和区，或背面放到一名玩家面前作为质疑。最后一张手牌是你的身份，不能主动打出。",
+          "所有人都只剩一张牌后，先结算监禁，再计算调和，最后按优先顺决定胜利者。终局公开每个人的身份、面前的质疑牌和调和区。"
+        ]
+      },
+      {
+        "heading": "难度",
+        "paragraphs": [
+          "标准：已经只剩一张的手牌，不能被其他人的能力换走、抽走或传走。",
+          "混沌：最后一张手牌也可以被其他人的能力改变。",
+          "归宅部交换的是自己的手牌，两种难度都可以用自己的能力换出最后一张。"
+        ]
+      },
+      {
+        "heading": "监禁与调和",
+        "paragraphs": [
+          "统计所有玩家面前质疑牌的能力值总和（没有质疑牌或总和为负时按 0 计算），最高且大于 0 的玩家被监禁。",
+          "如果所有玩家分数相同，或者没有人超过 0 分，则没有人被监禁。部分玩家并列最高时，并列的人都会被监禁。",
+          "调和区全部牌的能力值相加。三人需要 9，四人 8，五人 7，六人 6。达到即为调和成功。"
+        ]
+      },
+      {
+        "heading": "谁获胜",
+        "paragraphs": [
+          "按优先顺从小到大，先成立的一组获胜，后面的身份失败。",
+          "宇宙人被监禁则宇宙人获胜。否则若调和失败，感染者获胜。否则若犯人没有被监禁，犯人和共犯获胜。否则若调和成功，能力优先顺为 4 的学生身份获胜。若以上都不成立，归宅部获胜。"
+        ]
+      },
+      {
+        "heading": "人数与张数",
+        "paragraphs": [
+          "3 人每人 6 张，共 18 张，没有共犯。4 人或 6 人每人分别 6 张和 4 张，共 24 张。5 人每人 5 张，共 25 张。",
+          "犯人不能正面打出，也不能自己把它放进调和区或用来质疑。其他人的能力仍然可以移动它。"
+        ]
+      },
+      {
+        "heading": "角色能力",
+        "paragraphs": [
+          "宇宙人，能力值 -1。打出没有效果。秀才发动时，若你仍持有它，可以假扮犯人。被监禁则你获胜。",
+          "感染者，能力值 0。你的下一回合开始时，若此牌仍正面留在面前，可以从调和区拿一张牌。调和失败则你获胜。",
+          "犯人，能力值 0。不能主动打出。没有被监禁则你获胜，共犯与你一同获胜。",
+          "共犯，能力值 0。把自己面前的一张质疑牌移到另一名玩家面前。犯人获胜时你也获胜。三人局不使用。",
+          "学生会长，能力值 3。游戏开始时，持有者先手并公开宣告。",
+          "学级委员，能力值 2。指定一名玩家，双方各选一张手牌，背面交给对方。",
+          "秀才，能力值 2。持有犯人的玩家必须向你暗中打出「舌头」（仅秀才使用者可见）。持有宇宙人的玩家可以跟着假扮。",
+          "风纪委员，能力值 1。查看一名玩家的全部手牌。查到的牌记在你的私密底牌中。",
+          "图书委员，能力值 1。查看调和区的全部卡牌。私密底牌会显示其中仍留在调和区的牌及其当前位置。",
+          "保健委员，能力值 1。收回另一名玩家已经打出的一张牌，但不能收回保健委员。",
+          "大小姐，能力值 1。随机拿取一名玩家的一张手牌，再交还一张。",
+          "新闻部，能力值 1。还能交出牌的玩家各选一张，同时交给自己左手边的玩家。",
+          "归宅部，能力值 0。用一张手牌交换调和区里的一张牌。没有其他胜利者时你获胜。"
+        ]
+      }
+    ]
+  },
+  "reference": {
+    "title": "角色一览",
+    "images": [
+      {
+        "asset_id": "reference",
+        "alt": "角色能力与胜利条件"
+      }
+    ]
+  },
+  "components": [
+    {
+      "component": "target_selector",
+      "action_types": ["aim"]
+    },
+    { "component": "secret_drawer" },
+    { "component": "table_scene" }
+  ],
+  "assets": {
+    "cover": "assets/cover.webp",
+    "table": "assets/table.webp",
+    "images": {
+      "alien": "assets/card-alien.webp",
+      "infected": "assets/card-infected.webp",
+      "culprit": "assets/card-culprit.webp",
+      "accomplice": "assets/card-accomplice.webp",
+      "council": "assets/card-council.webp",
+      "class_rep": "assets/card-class-rep.webp",
+      "genius": "assets/card-genius.webp",
+      "discipline": "assets/card-discipline.webp",
+      "library": "assets/card-library.webp",
+      "health": "assets/card-health.webp",
+      "lady": "assets/card-lady.webp",
+      "news": "assets/card-news.webp",
+      "home": "assets/card-home.webp",
+      "reference": "assets/reference.webp",
+      "back": "assets/card-back.webp",
+      "standard": "assets/difficulty-standard.webp",
+      "chaos": "assets/difficulty-chaos.webp",
+      "dock_surface": "assets/dock/surface.svg",
+      "dock_hover": "assets/dock/hover.svg",
+      "dock_pressed": "assets/dock/pressed.svg",
+      "dock_choose": "assets/dock/choose.svg",
+      "dock_harmony": "assets/dock/harmony.svg",
+      "dock_doubt": "assets/dock/doubt.svg",
+      "dock_face": "assets/dock/face.svg",
+      "dock_aim": "assets/dock/aim.svg",
+      "dock_answer": "assets/dock/answer.svg",
+      "dock_pass_card": "assets/dock/pass-card.svg",
+      "dock_pretend": "assets/dock/pretend.svg",
+      "dock_take_harmony": "assets/dock/take-harmony.svg",
+      "dock_skip": "assets/dock/skip.svg"
+    }
+  },
+  "action_dock": {
+    "surface": {
+      "background": "dock_surface",
+      "opacity": 0.86
+    },
+    "font": {
+      "family": "sans_serif",
+      "size": 15,
+      "weight": 600,
+      "color": "#E9FFFF",
+      "shadow": "dark"
+    },
+    "button": {
+      "background_color": "#1B505A",
+      "hover_background": "dock_hover",
+      "pressed_background": "dock_pressed",
+      "opacity": 0.88,
+      "radius": 14,
+      "layout": "icon_left",
+      "icon_size": 21
+    },
+    "actions": {
+      "harmony": { "icon": "dock_harmony" },
+      "doubt": { "icon": "dock_doubt" },
+      "face": { "icon": "dock_face" },
+      "aim": { "icon": "dock_aim" },
+      "answer": { "icon": "dock_answer" },
+      "pass_card": { "icon": "dock_pass_card" },
+      "pretend": { "icon": "dock_pretend" },
+      "take_harmony": { "icon": "dock_take_harmony" },
+      "skip": { "icon": "dock_skip" }
+    },
+    "confirm": {
+      "background_color": "#91F5E4",
+      "opacity": 0.78
+    }
+  }
+}

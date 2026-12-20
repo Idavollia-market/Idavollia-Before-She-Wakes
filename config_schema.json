@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "difficulty"
+  ],
+  "properties": {
+    "difficulty": {
+      "title": "难度",
+      "type": "string",
+      "default": "standard",
+      "oneOf": [
+        {
+          "const": "standard",
+          "title": "标准",
+          "description": "他人不能改变你最后一张手牌，便于规划终局身份。",
+          "x-image": "standard"
+        },
+        {
+          "const": "chaos",
+          "title": "混沌",
+          "description": "他人可以改变你最后一张手牌，终局身份可能随时变化。",
+          "x-image": "chaos"
+        }
+      ]
+    }
+  }
+}
