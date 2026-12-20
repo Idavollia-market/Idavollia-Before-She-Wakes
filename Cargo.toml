@@ -2,7 +2,7 @@
 
 [package]
 name = "atp-before_she_wakes"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2024"
 rust-version = "1.100.1"
 publish = false
@@ -14,6 +14,9 @@ crate-type = ["cdylib", "rlib"]
 plugin-sdk = { path = ".cargo/atp-sdk" }
 serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+minijinja = { version = "2.24", default-features = false, features = ["builtins", "serde"] }
 
 [profile.release]
 opt-level = "z"

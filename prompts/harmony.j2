@@ -1,0 +1,17 @@
+{% set count = public_state.harmony_count %}
+调和区共 {{ count }} 张，门槛 {{ public_state.harmony_need }} MP。
+{%- if public_state.outcome is defined %}
+终局合计 {{ public_state.outcome.harmony_total }} MP，调和{{ "成功" if public_state.outcome.harmony_ok else "失败" }}。
+{%- elif count == 0 %}
+当前合计 0 MP。
+{%- elif private_state is mapping and private_state.known_harmony is defined %}
+{%- set known = private_state.known_harmony %}
+{%- set mp = known | map(attribute="mp") | sum %}
+{%- if known | length == count %}
+按你的查验，当前合计为 {{ mp }} MP。请对查验结果保密。
+{%- else %}
+你查验过且仍在区内的 {{ known | length }} 张小计 {{ mp }} MP，另有 {{ count - (known | length) }} 张未查验。请对查验结果保密。
+{%- endif %}
+{%- else %}
+牌面朝下，公开信息无法确定总 MP。
+{%- endif %}

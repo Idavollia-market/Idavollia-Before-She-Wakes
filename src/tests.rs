@@ -1460,6 +1460,64 @@ fn genius_tongue_is_only_visible_to_the_genius_player() {
     )));
 }
 
+fn harmony_prompt(game: &Board, actor: &str) -> String {
+    let view = view_of(&encode(game), actor, ViewerAccess::Player);
+    let mut env = minijinja::Environment::new();
+    env.set_undefined_behavior(minijinja::UndefinedBehavior::Strict);
+    env.render_str(include_str!("../prompts/harmony.j2"), &view)
+        .expect("调和提示只能依赖当前席位的投影")
+}
+
+#[test]
+fn harmony_prompt_distinguishes_card_count_from_points_and_respects_peeks() {
+    let mut game = board(5);
+    assert!(harmony_prompt(&game, "p1").contains("当前合计 0 MP"));
+    game.harmony.extend([
+        card("a", Role::Council),
+        card("b", Role::ClassRep),
+        card("c", Role::Genius),
+    ]);
+    game.known_harmony.insert(
+        "p1".into(),
+        game.harmony.iter().map(|card| card.id.clone()).collect(),
+    );
+    let known = harmony_prompt(&game, "p1");
+    assert!(known.contains("共 3 张，门槛 7 MP"));
+    assert!(known.contains("当前合计为 7 MP"));
+    let hidden = harmony_prompt(&game, "p2");
+    assert!(hidden.contains("公开信息无法确定总 MP"));
+
+    // 同一个位置换成未知的零分牌，他席提示保持一致，原查验者只能看到剩余小计。
+    game.harmony[0] = card("d", Role::Home);
+    assert_eq!(hidden, harmony_prompt(&game, "p2"));
+    assert!(harmony_prompt(&game, "p1").contains("2 张小计 4 MP，另有 1 张未查验"));
+    game.harmony.push(card("e", Role::Alien));
+    game.known_harmony
+        .get_mut("p1")
+        .unwrap()
+        .extend(["d".into(), "e".into()]);
+    assert!(harmony_prompt(&game, "p1").contains("当前合计为 3 MP"));
+    let other = view_of(&encode(&game), "p2", ViewerAccess::Player);
+    assert!(other.public_state.get("outcome").is_none());
+    assert!(other.private_state.get("known_harmony").is_none());
+}
+
+#[test]
+fn harmony_prompt_reports_the_final_mp_even_when_more_cards_mean_fewer_points() {
+    let mut game = board(5);
+    game.harmony.extend([
+        card("a", Role::Council),
+        card("b", Role::ClassRep),
+        card("c", Role::Genius),
+    ]);
+    let mut success = game.clone();
+    success.judge(&mut Vec::new());
+    assert!(harmony_prompt(&success, "p2").contains("终局合计 7 MP，调和成功"));
+    game.harmony.push(card("d", Role::Alien));
+    game.judge(&mut Vec::new());
+    assert!(harmony_prompt(&game, "p2").contains("终局合计 6 MP，调和失败"));
+}
+
 #[test]
 fn state_projection_exposes_hand_counts_and_slims_visual_and_empty_fields() {
     let dealt = init(3, 17);

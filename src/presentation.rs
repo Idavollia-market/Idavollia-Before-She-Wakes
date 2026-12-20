@@ -243,7 +243,7 @@ impl Board {
                         .push(
                             CueBuilder::new(MotionKind::Float)
                                 .to(BoardAnchor::pile("harmony"))
-                                .result("+1 调和"),
+                                .result("调和区 +1 张"),
                         )
                         .next_group();
                 }
