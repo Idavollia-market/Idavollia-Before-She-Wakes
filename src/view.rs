@@ -25,7 +25,7 @@ impl Board {
         let mut actions = Vec::new();
         let mut ui = Vec::new();
         if mine && self.can_act(&viewer.viewer_id) {
-            self.offer(&viewer.viewer_id, &mut actions, &mut ui);
+            self.offer(&viewer.viewer_id, &mut actions);
         }
         ui.push(self.table(&viewer, mine));
         if mine || god {
@@ -68,7 +68,7 @@ impl Board {
         }
     }
 
-    fn offer(&self, actor: &str, actions: &mut Vec<AllowedAction>, ui: &mut Vec<UiDirective>) {
+    fn offer(&self, actor: &str, actions: &mut Vec<AllowedAction>) {
         match &self.pending {
             None => {
                 let cards: Vec<_> = self
@@ -86,15 +86,15 @@ impl Board {
                     &["card_id"],
                     json!({"card_id": {"title": "背面放入调和区的手牌", "type": "string", "enum": ids}}),
                 ));
-                let targets: Vec<Value> =
-                    self.seats.iter().map(|seat| json!(seat.actor_id)).collect();
+                let targets =
+                    self.seat_options(self.seats.iter().map(|seat| seat.actor_id.as_str()));
                 actions.push(schema(
                     "doubt",
                     "提出质疑",
                     &["card_id", "target_id"],
                     json!({
                         "card_id": {"title": "用来质疑的手牌", "type": "string", "enum": ids},
-                        "target_id": {"title": "被质疑的玩家", "type": "string", "enum": targets}
+                        "target_id": {"title": "被质疑的玩家", "type": "string", "oneOf": targets}
                     }),
                 ));
                 actions.push(schema(
@@ -106,7 +106,7 @@ impl Board {
             }
             Some(Pending::Aim { actor_id, card_id }) => {
                 if actor == actor_id {
-                    self.offer_aim(actor, card_id, actions, ui);
+                    self.offer_aim(actor, card_id, actions);
                 }
             }
             Some(Pending::Exchange { .. }) | Some(Pending::ReturnCard { .. }) => {
@@ -486,11 +486,7 @@ impl Board {
                 });
             }
         }
-        UiDirective::TableScene {
-            center_note: None,
-            seats,
-            zones,
-        }
+        layout(item(StageComponent::TableScene { seats, zones }))
     }
 
     fn hand_action(&self) -> Option<&'static str> {
@@ -530,17 +526,18 @@ impl Board {
             .collect()
     }
 
-    fn offer_aim(
-        &self,
-        actor: &str,
-        card_id: &str,
-        actions: &mut Vec<AllowedAction>,
-        ui: &mut Vec<UiDirective>,
-    ) {
+    fn seat_options<'a>(&self, ids: impl IntoIterator<Item = &'a str>) -> Vec<Value> {
+        ids.into_iter()
+            .map(|id| json!({"const": id, "title": self.seat_name(id)}))
+            .collect()
+    }
+
+    fn offer_aim(&self, actor: &str, card_id: &str, actions: &mut Vec<AllowedAction>) {
         let Some(role) = self.role_of(card_id) else {
             return;
         };
-        let targets: Vec<Value> = self.other_ids(actor).iter().map(|id| json!(id)).collect();
+        let other_ids = self.other_ids(actor);
+        let targets = self.seat_options(other_ids.iter().map(String::as_str));
         let gives: Vec<Value> = self
             .hand(actor)
             .iter()
@@ -554,17 +551,10 @@ impl Board {
                     "完成学级委员",
                     &["target_id", "give_id"],
                     json!({
-                        "target_id": {"title": "交换对象", "type": "string", "enum": targets},
+                        "target_id": {"title": "交换对象", "type": "string", "oneOf": targets},
                         "give_id": {"title": "交出的手牌", "type": "string", "enum": gives}
                     }),
                 ));
-                ui.push(UiDirective::TargetSelector {
-                    action_type: "aim".into(),
-                    target_ids: self.other_ids(actor),
-                    min_targets: 1,
-                    max_targets: 1,
-                    confirm: true,
-                });
             }
             Role::Home => {
                 let slots: Vec<u64> = (0..self.harmony.len() as u64).collect();
@@ -592,15 +582,8 @@ impl Board {
                     "aim",
                     &format!("完成{}", role.name()),
                     &["target_id"],
-                    json!({"target_id": {"title": "目标玩家", "type": "string", "enum": targets}}),
+                    json!({"target_id": {"title": "目标玩家", "type": "string", "oneOf": targets}}),
                 ));
-                ui.push(UiDirective::TargetSelector {
-                    action_type: "aim".into(),
-                    target_ids: self.other_ids(actor),
-                    min_targets: 1,
-                    max_targets: 1,
-                    confirm: true,
-                });
             }
             _ => {}
         }

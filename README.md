@@ -12,7 +12,7 @@
 
 ## 从源码构建
 
-安装 Rust 1.100.1 或更高版本和 atp 0.2.0。在仓库根目录运行以下 PowerShell 命令。
+安装 Rust 1.100.1 或更高版本和 atp 0.3.0。在仓库根目录运行以下 PowerShell 命令。
 
 ~~~powershell
 rustup target add wasm32-unknown-unknown
@@ -23,7 +23,7 @@ atp validate .
 atp sim . --players 3 --games 10 --seed 1
 atp sim . --players 6 --games 10 --seed 1
 atp pack . -o dist
-atp validate dist/before_she_wakes-0.2.3.atp
+atp validate dist/before_she_wakes-0.3.0.atp
 ~~~
 
 ## 许可范围

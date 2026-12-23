@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "atp-before_she_wakes"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "minijinja",
  "plugin-sdk",
@@ -42,7 +42,7 @@ dependencies = [
 
 [[package]]
 name = "plugin-sdk"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",

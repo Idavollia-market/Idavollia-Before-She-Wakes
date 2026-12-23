@@ -246,14 +246,7 @@ fn play_projects_confirmed_drops_only_for_the_acting_player() {
         .push(card("s03", Role::Health));
     let state = encode(&game);
     let view = view_of(&state, "p1", ViewerAccess::Player);
-    let zones = view
-        .ui_directives
-        .iter()
-        .find_map(|directive| match directive {
-            UiDirective::TableScene { zones, .. } => Some(zones),
-            _ => None,
-        })
-        .expect("行动玩家有牌桌");
+    let (_, zones) = table_scene(&view);
     let hand = zones
         .iter()
         .find(|zone| zone.slot == TableSlot::Hand)
@@ -290,12 +283,9 @@ fn play_projects_confirmed_drops_only_for_the_acting_player() {
         view_of(&state, "p2", ViewerAccess::Player),
         view_of(&state, "spectator", ViewerAccess::Spectator),
     ] {
-        assert!(view.ui_directives.iter().all(|directive| match directive {
-            UiDirective::TableScene { zones, .. } =>
-                zones.iter().all(|zone| zone.drops.is_none()
-                    && zone.cards.iter().all(|card| card.pick.is_none())),
-            _ => true,
-        }));
+        let (_, zones) = table_scene(&view);
+        assert!(zones.iter().all(|zone| zone.drops.is_none()
+            && zone.cards.iter().all(|card| card.pick.is_none())));
     }
 }
 
@@ -374,14 +364,19 @@ fn face_without_a_target_asks_for_a_seat_before_resolving() {
         &mut Seeded(1),
     );
     let view = view_of(&waiting.state, "p1", ViewerAccess::Player);
-    assert!(
-        view.allowed_actions
-            .iter()
-            .any(|item| item.action_type == "aim")
+    let aim = view
+        .allowed_actions
+        .iter()
+        .find(|item| item.action_type == "aim")
+        .expect("缺目标时应提供 aim 动作");
+    assert_schema_1_3_layout(&view);
+    assert_eq!(
+        aim.payload_schema["properties"]["target_id"]["oneOf"],
+        json!([
+            {"const": "p2", "title": "2号"},
+            {"const": "p3", "title": "3号"}
+        ])
     );
-    assert!(view.ui_directives.iter().any(|item| matches!(item,
-        UiDirective::TargetSelector { action_type, confirm: true, .. } if action_type == "aim"
-    )));
     assert!(
         view.private_state["hand"]
             .as_array()
@@ -856,12 +851,14 @@ fn library_and_peek_results_stay_in_the_authorized_drawer() {
         !table.contains("犯人") && !table.contains("新闻部") && !table.contains("大小姐"),
         "{table}"
     );
-    assert!(mine.ui_directives.iter().any(
-        |directive| matches!(directive, UiDirective::TableScene { zones, .. }
-        if zones.iter().any(|zone| zone.id == "hand" && zone.cards.iter().all(|card|
-            card.detail.as_ref().is_some_and(|detail| !detail.is_empty())
-                && card.detail_placement.is_none())))
-    ));
+    let (_, mine_zones) = table_scene(&mine);
+    assert!(mine_zones.iter().any(|zone| {
+        zone.id == "hand"
+            && zone.cards.iter().all(|card| {
+                card.detail.as_ref().is_some_and(|detail| !detail.is_empty())
+                    && card.detail_placement.is_none()
+            })
+    }));
     assert!(mine.ui_directives.iter().any(|directive| matches!(directive, UiDirective::SecretDrawer { entries, press_to_reveal: true }
         if entries.iter().filter_map(|entry| entry.asset_id.as_deref()).collect::<Vec<_>>() == ["news", "lady", "council", "culprit"])));
 
@@ -922,33 +919,75 @@ fn encode(game: &Board) -> PluginState {
     }
 }
 
-fn scene_text(view: &ProjectedView) -> String {
-    let mut text = String::from(view.public_state["summary"].as_str().unwrap());
-    for item in &view.ui_directives {
-        let UiDirective::TableScene {
-            center_note,
-            seats,
-            zones,
-        } = item
-        else {
-            continue;
-        };
-        assert!(center_note.is_none());
-        for seat in seats {
-            text.push(' ');
-            text.push_str(&seat.status);
-            for card in &seat.shown {
-                text.push(' ');
-                text.push_str(&card.alt);
+fn find_table_scene(node: &LayoutNode) -> Option<(&[TableSeat], &[TableZone])> {
+    match node {
+        LayoutNode::Item {
+            content: StageComponent::TableScene { seats, zones },
+            ..
+        } => Some((seats, zones)),
+        LayoutNode::Row { children, .. } | LayoutNode::Column { children, .. } => {
+            children.iter().find_map(find_table_scene)
+        }
+        LayoutNode::Item { .. } => None,
+    }
+}
+
+fn table_scene(view: &ProjectedView) -> (&[TableSeat], &[TableZone]) {
+    view.ui_directives
+        .iter()
+        .find_map(|directive| match directive {
+            UiDirective::Layout { root } => find_table_scene(root),
+            _ => None,
+        })
+        .expect("视图应包含布局树中的牌桌")
+}
+
+fn assert_non_empty_layout(node: &LayoutNode) {
+    match node {
+        LayoutNode::Row { children, .. } | LayoutNode::Column { children, .. } => {
+            assert!(!children.is_empty(), "布局容器不得为空");
+            for child in children {
+                assert_non_empty_layout(child);
             }
         }
-        for zone in zones {
+        LayoutNode::Item { .. } => {}
+    }
+}
+
+fn assert_schema_1_3_layout(view: &ProjectedView) {
+    let layouts: Vec<_> = view
+        .ui_directives
+        .iter()
+        .filter_map(|directive| match directive {
+            UiDirective::Layout { root } => Some(root),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(layouts.len(), 1, "每份投影应只包含一棵布局树");
+    assert_non_empty_layout(layouts[0]);
+    let raw = serde_json::to_string(&view.ui_directives).expect("序列化指令");
+    assert!(!raw.contains("target_selector"), "不得再下发 target_selector");
+    assert!(!raw.contains("center_note"), "不得再下发 center_note");
+}
+
+fn scene_text(view: &ProjectedView) -> String {
+    assert_schema_1_3_layout(view);
+    let mut text = String::from(view.public_state["summary"].as_str().unwrap());
+    let (seats, zones) = table_scene(view);
+    for seat in seats {
+        text.push(' ');
+        text.push_str(&seat.status);
+        for card in &seat.shown {
             text.push(' ');
-            text.push_str(&zone.label);
-            for card in &zone.cards {
-                text.push(' ');
-                text.push_str(&card.alt);
-            }
+            text.push_str(&card.alt);
+        }
+    }
+    for zone in zones {
+        text.push(' ');
+        text.push_str(&zone.label);
+        for card in &zone.cards {
+            text.push(' ');
+            text.push_str(&card.alt);
         }
     }
     text
@@ -1071,19 +1110,15 @@ fn presentation_tracks_hand_instances_and_isolates_peeks() {
     // 1. 开局发牌：仅持有者得到带 instance_id 的明面抽牌，旁观者与他席不泄露编号。
     let dealt = init(3, 19);
     let p1_view = view_of(&dealt.state, "p1", ViewerAccess::Player);
-    let hand_ids: Vec<_> = p1_view
-        .ui_directives
+    let (_, p1_zones) = table_scene(&p1_view);
+    let hand_ids: Vec<_> = p1_zones
         .iter()
-        .find_map(|d| match d {
-            UiDirective::TableScene { zones, .. } => {
-                zones.iter().find(|z| z.id == "hand").map(|z| {
-                    z.cards
-                        .iter()
-                        .filter_map(|c| c.instance_id.as_deref())
-                        .collect::<Vec<_>>()
-                })
-            }
-            _ => None,
+        .find(|z| z.id == "hand")
+        .map(|z| {
+            z.cards
+                .iter()
+                .filter_map(|c| c.instance_id.as_deref())
+                .collect::<Vec<_>>()
         })
         .expect("手牌区应存在");
     assert_eq!(hand_ids.len(), 6);
@@ -1339,20 +1374,12 @@ fn genius_tongue_is_only_visible_to_the_genius_player() {
     let p1_view = view_of(&pretend_out.state, "p1", ViewerAccess::Player);
     assert!(p1_view.public_state.get("tongues").is_none());
     assert_eq!(p1_view.private_state["tongues"], json!(["p2", "p3"]));
-    let p1_tongue_seats: Vec<_> = p1_view
-        .ui_directives
+    let (p1_seats, _) = table_scene(&p1_view);
+    let p1_tongue_seats: Vec<_> = p1_seats
         .iter()
-        .find_map(|d| match d {
-            UiDirective::TableScene { seats, .. } => Some(
-                seats
-                    .iter()
-                    .filter(|s| s.badges.iter().any(|b| b.label == "舌头"))
-                    .map(|s| s.actor_id.as_str())
-                    .collect::<Vec<_>>(),
-            ),
-            _ => None,
-        })
-        .unwrap();
+        .filter(|s| s.badges.iter().any(|b| b.label == "舌头"))
+        .map(|s| s.actor_id.as_str())
+        .collect();
     assert_eq!(p1_tongue_seats, vec!["p2", "p3"]);
     assert!(p1_view.ui_directives.iter().any(|d| matches!(
         d,
@@ -1420,14 +1447,12 @@ fn genius_tongue_is_only_visible_to_the_genius_player() {
             !serialized_view.contains("秀才观察"),
             "{id} 不应看到秀才观察记录：{serialized_view}"
         );
-        assert!(other_view.ui_directives.iter().all(|d| {
-            match d {
-                UiDirective::TableScene { seats, .. } => seats
-                    .iter()
-                    .all(|s| s.badges.iter().all(|b| b.label != "舌头")),
-                _ => true,
-            }
-        }));
+        let (other_seats, _) = table_scene(&other_view);
+        assert!(
+            other_seats
+                .iter()
+                .all(|s| s.badges.iter().all(|b| b.label != "舌头"))
+        );
 
         let v_other = viewer(id, access);
         for (st, evs) in [
@@ -1602,5 +1627,94 @@ fn room_difficulty_deals_immediately_and_private_numbers_match_the_rules() {
         assert!(view.allowed_actions.iter().all(|a| a.action_type != "choose"));
         let hand = view.private_state["hand"].as_array().unwrap();
         assert!(hand.iter().any(|c| c["role_no"] == Role::Council.number()));
+    }
+}
+
+#[test]
+fn schema_1_3_layout_and_target_options_cover_roles_spectator_and_endgame() {
+    let dealt = init(4, 29);
+    let active = dealt.state.phase.active_speaker_id.clone().unwrap();
+    let active_view = view_of(&dealt.state, &active, ViewerAccess::Player);
+    assert_schema_1_3_layout(&active_view);
+    let doubt = active_view
+        .allowed_actions
+        .iter()
+        .find(|a| a.action_type == "doubt")
+        .expect("出牌阶段应提供 doubt 动作");
+    assert_eq!(
+        doubt.payload_schema["properties"]["target_id"]["oneOf"],
+        json!([
+            {"const": "p1", "title": "1号"},
+            {"const": "p2", "title": "2号"},
+            {"const": "p3", "title": "3号"},
+            {"const": "p4", "title": "4号"}
+        ])
+    );
+
+    // 学级委员待选目标阶段：aim 同时带 give_id 与排除自身的 target_id oneOf，且无 target_selector。
+    let mut game = board(3);
+    game.hands.get_mut("p1").unwrap().extend([
+        card("c1", Role::ClassRep),
+        card("c2", Role::Alien),
+        card("c3", Role::Home),
+    ]);
+    game.hands
+        .get_mut("p2")
+        .unwrap()
+        .extend([card("c4", Role::News), card("c5", Role::Health)]);
+    game.hands
+        .get_mut("p3")
+        .unwrap()
+        .extend([card("c6", Role::Council), card("c7", Role::Infected)]);
+    let waiting = apply(
+        &encode(&game),
+        "p1",
+        "face",
+        json!({"card_id": "c1"}),
+        &mut PanicRng,
+    );
+    let aim_view = view_of(&waiting.state, "p1", ViewerAccess::Player);
+    assert_schema_1_3_layout(&aim_view);
+    let aim = aim_view
+        .allowed_actions
+        .iter()
+        .find(|a| a.action_type == "aim")
+        .unwrap();
+    assert_eq!(
+        aim.payload_schema["properties"]["target_id"]["oneOf"],
+        json!([
+            {"const": "p2", "title": "2号"},
+            {"const": "p3", "title": "3号"}
+        ])
+    );
+
+    for (id, access, has_drawer) in [
+        ("p2", ViewerAccess::Player, true),
+        ("guest", ViewerAccess::Spectator, false),
+        ("replay", ViewerAccess::AuthorizedReplay, true),
+    ] {
+        let v = view_of(&waiting.state, id, access);
+        assert_schema_1_3_layout(&v);
+        assert!(v.allowed_actions.is_empty());
+        assert_eq!(
+            v.ui_directives
+                .iter()
+                .any(|d| matches!(d, UiDirective::SecretDrawer { .. })),
+            has_drawer
+        );
+    }
+
+    // 终局阶段：所有视角均为合法布局树且保留公开摘要。
+    let mut over = board(3);
+    over.hands.get_mut("p1").unwrap().push(card("o1", Role::Home));
+    over.hands.get_mut("p2").unwrap().push(card("o2", Role::Culprit));
+    over.hands.get_mut("p3").unwrap().push(card("o3", Role::Alien));
+    over.judge(&mut Vec::new());
+    let over_state = encode(&over);
+    for (id, access) in [("p1", ViewerAccess::Player), ("guest", ViewerAccess::Spectator)] {
+        let v = view_of(&over_state, id, access);
+        assert_schema_1_3_layout(&v);
+        assert!(v.allowed_actions.is_empty());
+        assert!(v.public_state["summary"].as_str().is_some_and(|s| !s.is_empty()));
     }
 }
