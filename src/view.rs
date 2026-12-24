@@ -27,7 +27,7 @@ impl Board {
         if mine && self.can_act(&viewer.viewer_id) {
             self.offer(&viewer.viewer_id, &mut actions);
         }
-        ui.push(self.table(&viewer, mine));
+        ui.push(self.table(&viewer, mine, &actions));
         if mine || god {
             ui.push(UiDirective::SecretDrawer {
                 entries: if god {
@@ -145,7 +145,7 @@ impl Board {
         }
     }
 
-    fn table(&self, viewer: &ViewerContext, mine: bool) -> UiDirective {
+    fn table(&self, viewer: &ViewerContext, mine: bool, allowed: &[AllowedAction]) -> UiDirective {
         let over = self.stage == Stage::Over;
         let winners = self
             .outcome
@@ -272,10 +272,7 @@ impl Board {
             } else {
                 "调和区".into()
             },
-            drops: playing.then(|| vec![play_drop("harmony", "放入调和区")]),
-            when_field: None,
             count: Some(self.harmony.len() as u32),
-            order_field: None,
             cards: harmony_cards,
             tokens: None,
         }];
@@ -296,21 +293,11 @@ impl Board {
             .enumerate()
             .map(|(index, played)| {
                 let slot = reclaimable.iter().position(|item| *item == index);
-                let pick = slot.filter(|_| reclaiming).map(|slot| TablePick {
-                    action_type: "aim".into(),
-                    field: "slot".into(),
-                    value: json!(slot),
-                    requires: Vec::new(),
-                    target_ids: Vec::new(),
-                    primary: true,
-                    await_drop: None,
-                    hint: None,
-                    confirm: Some(true),
-                });
+                let value = slot.filter(|_| reclaiming).map(|slot| json!(slot));
                 let mut card = face_card(
                     played.card.role,
                     Some(format!("{}打出", self.seat_name(&played.actor_id))),
-                    pick,
+                    value,
                 );
                 card.instance_id = Some(format!("face:{index}"));
                 card
@@ -321,72 +308,16 @@ impl Board {
                 id: "played".into(),
                 slot: TableSlot::Center,
                 label: "出牌区".into(),
-                drops: playing.then(|| {
-                    vec![
-                        play_drop("face", "正面打出"),
-                        TableDrop {
-                            target_field: Some("target_id".into()),
-                            target_ids: Some(
-                                self.seats
-                                    .iter()
-                                    .map(|seat| seat.actor_id.clone())
-                                    .collect(),
-                            ),
-                            ..play_drop("doubt", "提出质疑")
-                        },
-                    ]
-                }),
-                when_field: None,
                 count: None,
-                order_field: None,
                 cards: played_cards,
                 tokens: None,
             });
         }
         if mine && !over {
-            let kind = self.hand_action().filter(|action| {
-                self.can_act(&viewer.viewer_id) && (*action != "harmony" || playing)
-            });
-            let aimed = self.aimed_card();
             let cards = hand
                 .iter()
                 .map(|card| {
-                    let pick = kind
-                        .filter(|_| {
-                            Some(card.id.as_str()) != aimed
-                                && (card.role.can_play() || kind != Some("harmony"))
-                        })
-                        .map(|action_type| {
-                            let (field, requires, target_ids) = match action_type {
-                                "aim"
-                                    if self
-                                        .role_of(aimed.unwrap_or(""))
-                                        .is_some_and(|role| role == Role::Home) =>
-                                {
-                                    ("give_id", vec!["slot".into()], Vec::new())
-                                }
-                                "aim" => (
-                                    "give_id",
-                                    vec!["target_id".into()],
-                                    self.other_ids(&viewer.viewer_id),
-                                ),
-                                _ => ("card_id", Vec::new(), Vec::new()),
-                            };
-                            TablePick {
-                                action_type: action_type.into(),
-                                field: field.into(),
-                                value: json!(card.id),
-                                requires,
-                                target_ids,
-                                primary: true,
-                                await_drop: (action_type == "harmony").then_some(true),
-                                hint: (action_type == "harmony").then(|| {
-                                    "点调和区放入，点一名玩家提出质疑，或点出牌区正面打出".into()
-                                }),
-                                confirm: Some(true),
-                            }
-                        });
-                    let mut table_card = face_card(card.role, None, pick);
+                    let mut table_card = face_card(card.role, None, None);
                     table_card.instance_id = Some(card.id.clone());
                     table_card
                 })
@@ -395,10 +326,7 @@ impl Board {
                 id: "hand".into(),
                 slot: TableSlot::Hand,
                 label: "你的手牌".into(),
-                drops: None,
-                when_field: None,
                 count: None,
-                order_field: None,
                 cards,
                 tokens: None,
             });
@@ -420,10 +348,7 @@ impl Board {
                         id: "harmony-slot".into(),
                         slot: TableSlot::Choices,
                         label: "调和区位置".into(),
-                        drops: None,
-                        when_field: Some("slot".into()),
                         count: None,
-                        order_field: None,
                         cards: (0..self.harmony.len())
                             .map(|slot| TableCard {
                                 instance_id: None,
@@ -433,17 +358,7 @@ impl Board {
                                 detail: None,
                                 detail_placement: None,
                                 face_down: true,
-                                pick: Some(TablePick {
-                                    action_type: "aim".into(),
-                                    field: "slot".into(),
-                                    value: json!(slot),
-                                    requires: Vec::new(),
-                                    target_ids: Vec::new(),
-                                    primary: false,
-                                    await_drop: None,
-                                    hint: None,
-                                    confirm: Some(true),
-                                }),
+                                value: Some(json!(slot)),
                             })
                             .collect(),
                         tokens: None,
@@ -460,54 +375,44 @@ impl Board {
                         detail: None,
                         detail_placement: None,
                         face_down: true,
-                        pick: Some(TablePick {
-                            action_type: "take_harmony".into(),
-                            field: "slot".into(),
-                            value: json!(slot),
-                            requires: Vec::new(),
-                            target_ids: Vec::new(),
-                            primary: true,
-                            await_drop: None,
-                            hint: None,
-                            confirm: Some(true),
-                        }),
+                        value: Some(json!(slot)),
                     })
                     .collect();
                 zones.push(TableZone {
                     id: "take".into(),
                     slot: TableSlot::Choices,
                     label: "从调和区拿一张".into(),
-                    drops: None,
-                    when_field: None,
                     count: None,
-                    order_field: None,
                     cards,
                     tokens: None,
                 });
             }
         }
-        layout(item(StageComponent::TableScene { seats, zones }))
-    }
-
-    fn hand_action(&self) -> Option<&'static str> {
-        match &self.pending {
-            None if self.stage == Stage::Play => Some("harmony"),
-            Some(Pending::Aim { card_id, .. })
-                if matches!(self.role_of(card_id), Some(Role::ClassRep | Role::Home)) =>
-            {
-                Some("aim")
-            }
-            Some(Pending::Exchange { .. }) | Some(Pending::ReturnCard { .. }) => Some("answer"),
-            Some(Pending::News { .. }) => Some("pass_card"),
-            _ => None,
-        }
-    }
-
-    fn aimed_card(&self) -> Option<&str> {
-        match &self.pending {
-            Some(Pending::Aim { card_id, .. }) => Some(card_id),
-            _ => None,
-        }
+        let actions = allowed.iter().filter_map(|offer| {
+            let kind = offer.action_type.as_str();
+            let hand = || TableBinding::cards("hand", "card_id");
+            let bindings = match kind {
+                "harmony" => vec![hand(), TableBinding::zone("harmony", "放入调和区")],
+                "face" => vec![hand(), TableBinding::zone("played", "正面打出")],
+                "doubt" => vec![hand(), TableBinding::seats("target_id")],
+                "answer" | "pass_card" => vec![hand()],
+                "pretend" => vec![TableBinding::choices("yes", "yes")],
+                "take_harmony" => vec![TableBinding::choices("take", "slot")],
+                "aim" => {
+                    let fields = &offer.payload_schema["properties"];
+                    let mut inputs = Vec::new();
+                    if fields.get("give_id").is_some() { inputs.push(TableBinding::cards("hand", "give_id")); }
+                    if fields.get("target_id").is_some() { inputs.push(TableBinding::seats("target_id")); }
+                    if fields.get("slot").is_some() {
+                        inputs.push(TableBinding::choices(if reclaiming { "played" } else { "harmony-slot" }, "slot"));
+                    }
+                    inputs
+                }
+                _ => return None,
+            };
+            Some(TableAction::new(kind, bindings))
+        }).collect();
+        layout(item(StageComponent::TableScene { seats, zones, actions }))
     }
 
     fn role_of(&self, card_id: &str) -> Option<Role> {
@@ -848,7 +753,7 @@ fn schema(kind: &str, label: &str, required: &[&str], properties: Value) -> Allo
     }
 }
 
-fn face_card(role: Role, caption: Option<String>, pick: Option<TablePick>) -> TableCard {
+fn face_card(role: Role, caption: Option<String>, value: Option<Value>) -> TableCard {
     TableCard {
         instance_id: None,
         asset_id: role.asset_id().into(),
@@ -857,7 +762,7 @@ fn face_card(role: Role, caption: Option<String>, pick: Option<TablePick>) -> Ta
         detail: Some(role.effect().into()),
         detail_placement: None,
         face_down: false,
-        pick,
+        value,
     }
 }
 
@@ -878,19 +783,7 @@ fn back_card(alt: &str) -> TableCard {
         detail: None,
         detail_placement: None,
         face_down: true,
-        pick: None,
-    }
-}
-
-/// 声明可接收已选手牌的动作落点。
-fn play_drop(action_type: &str, label: &str) -> TableDrop {
-    TableDrop {
-        action_type: action_type.into(),
-        carry_from_field: "card_id".into(),
-        label: label.into(),
-        target_field: None,
-        target_ids: None,
-        confirm: Some(true),
+        value: None,
     }
 }
 
@@ -903,17 +796,7 @@ fn choice(asset: &str, alt: &str, value: impl Into<Value>) -> TableCard {
         detail: None,
         detail_placement: None,
         face_down: false,
-        pick: Some(TablePick {
-            action_type: "pretend".into(),
-            field: "yes".into(),
-            value: value.into(),
-            requires: Vec::new(),
-            target_ids: Vec::new(),
-            primary: true,
-            await_drop: None,
-            hint: None,
-            confirm: Some(true),
-        }),
+        value: Some(value.into()),
     }
 }
 
@@ -922,10 +805,7 @@ fn choice_zone(id: &str, label: &str, cards: Vec<TableCard>) -> TableZone {
         id: id.into(),
         slot: TableSlot::Choices,
         label: label.into(),
-        drops: None,
-        when_field: None,
         count: None,
-        order_field: None,
         cards,
         tokens: None,
     }

@@ -246,46 +246,27 @@ fn play_projects_confirmed_drops_only_for_the_acting_player() {
         .push(card("s03", Role::Health));
     let state = encode(&game);
     let view = view_of(&state, "p1", ViewerAccess::Player);
-    let (_, zones) = table_scene(&view);
+    let (_, zones, _) = table_scene(&view);
     let hand = zones
         .iter()
         .find(|zone| zone.slot == TableSlot::Hand)
         .unwrap();
-    let pick = hand.cards[0].pick.as_ref().unwrap();
-    assert_eq!(pick.await_drop, Some(true));
-    assert!(pick.requires.is_empty());
-    assert!(hand.cards[1].pick.is_none());
-    let drops: Vec<_> = zones
-        .iter()
-        .flat_map(|zone| zone.drops.iter().flatten())
-        .collect();
-    assert_eq!(drops.len(), 3);
-    for drop in &drops {
-        assert_eq!(drop.carry_from_field, pick.field);
-        assert_eq!(drop.confirm, Some(true));
-        assert!(
-            view.allowed_actions
-                .iter()
-                .any(|offer| offer.action_type == drop.action_type)
-        );
+    let actions = table_scene(&view).2;
+    assert_eq!(actions.len(), 3);
+    for action in actions {
+        let offer = view.allowed_actions.iter().find(|a| a.action_type == action.action_type).unwrap();
+        assert!(action.bindings.contains(&TableBinding::cards("hand", "card_id")));
+        let choices = offer.payload_schema["properties"]["card_id"]["enum"].as_array().unwrap();
+        assert!(choices.contains(&json!(hand.cards[0].instance_id)));
+        assert!(!choices.contains(&json!(hand.cards[1].instance_id)));
     }
-    let doubt = drops
-        .iter()
-        .find(|drop| drop.action_type == "doubt")
-        .unwrap();
-    assert_eq!(doubt.target_field.as_deref(), Some("target_id"));
-    assert_eq!(
-        doubt.target_ids.as_deref(),
-        Some(&["p1".into(), "p2".into(), "p3".into()][..])
-    );
+    assert!(actions.iter().any(|a| a.action_type == "doubt" && a.bindings.contains(&TableBinding::seats("target_id"))));
 
     for view in [
         view_of(&state, "p2", ViewerAccess::Player),
         view_of(&state, "spectator", ViewerAccess::Spectator),
     ] {
-        let (_, zones) = table_scene(&view);
-        assert!(zones.iter().all(|zone| zone.drops.is_none()
-            && zone.cards.iter().all(|card| card.pick.is_none())));
+        assert!(table_scene(&view).2.is_empty());
     }
 }
 
@@ -851,7 +832,7 @@ fn library_and_peek_results_stay_in_the_authorized_drawer() {
         !table.contains("犯人") && !table.contains("新闻部") && !table.contains("大小姐"),
         "{table}"
     );
-    let (_, mine_zones) = table_scene(&mine);
+    let (_, mine_zones, _) = table_scene(&mine);
     assert!(mine_zones.iter().any(|zone| {
         zone.id == "hand"
             && zone.cards.iter().all(|card| {
@@ -919,12 +900,12 @@ fn encode(game: &Board) -> PluginState {
     }
 }
 
-fn find_table_scene(node: &LayoutNode) -> Option<(&[TableSeat], &[TableZone])> {
+fn find_table_scene(node: &LayoutNode) -> Option<(&[TableSeat], &[TableZone], &[TableAction])> {
     match node {
         LayoutNode::Item {
-            content: StageComponent::TableScene { seats, zones },
+            content: StageComponent::TableScene { seats, zones, actions },
             ..
-        } => Some((seats, zones)),
+        } => Some((seats, zones, actions)),
         LayoutNode::Row { children, .. } | LayoutNode::Column { children, .. } => {
             children.iter().find_map(find_table_scene)
         }
@@ -932,7 +913,7 @@ fn find_table_scene(node: &LayoutNode) -> Option<(&[TableSeat], &[TableZone])> {
     }
 }
 
-fn table_scene(view: &ProjectedView) -> (&[TableSeat], &[TableZone]) {
+fn table_scene(view: &ProjectedView) -> (&[TableSeat], &[TableZone], &[TableAction]) {
     view.ui_directives
         .iter()
         .find_map(|directive| match directive {
@@ -973,7 +954,7 @@ fn assert_schema_1_3_layout(view: &ProjectedView) {
 fn scene_text(view: &ProjectedView) -> String {
     assert_schema_1_3_layout(view);
     let mut text = String::from(view.public_state["summary"].as_str().unwrap());
-    let (seats, zones) = table_scene(view);
+    let (seats, zones, _) = table_scene(view);
     for seat in seats {
         text.push(' ');
         text.push_str(&seat.status);
@@ -1110,7 +1091,7 @@ fn presentation_tracks_hand_instances_and_isolates_peeks() {
     // 1. 开局发牌：仅持有者得到带 instance_id 的明面抽牌，旁观者与他席不泄露编号。
     let dealt = init(3, 19);
     let p1_view = view_of(&dealt.state, "p1", ViewerAccess::Player);
-    let (_, p1_zones) = table_scene(&p1_view);
+    let (_, p1_zones, _) = table_scene(&p1_view);
     let hand_ids: Vec<_> = p1_zones
         .iter()
         .find(|z| z.id == "hand")
@@ -1374,7 +1355,7 @@ fn genius_tongue_is_only_visible_to_the_genius_player() {
     let p1_view = view_of(&pretend_out.state, "p1", ViewerAccess::Player);
     assert!(p1_view.public_state.get("tongues").is_none());
     assert_eq!(p1_view.private_state["tongues"], json!(["p2", "p3"]));
-    let (p1_seats, _) = table_scene(&p1_view);
+    let (p1_seats, _, _) = table_scene(&p1_view);
     let p1_tongue_seats: Vec<_> = p1_seats
         .iter()
         .filter(|s| s.badges.iter().any(|b| b.label == "舌头"))
@@ -1447,7 +1428,7 @@ fn genius_tongue_is_only_visible_to_the_genius_player() {
             !serialized_view.contains("秀才观察"),
             "{id} 不应看到秀才观察记录：{serialized_view}"
         );
-        let (other_seats, _) = table_scene(&other_view);
+        let (other_seats, _, _) = table_scene(&other_view);
         assert!(
             other_seats
                 .iter()
