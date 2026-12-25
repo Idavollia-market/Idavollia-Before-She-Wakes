@@ -447,8 +447,13 @@ fn news_passes_the_cards_chosen_before_any_card_arrives() {
         !game.hand("p2").iter().any(|card| card.id == "a2"),
         "传牌要等所有人选定后再同时交给左手边"
     );
-    assert!(game.project(viewer("p2", ViewerAccess::Player)).allowed_actions
-        .iter().any(|a| a.action_type == "pass_card"));
+    let waiting = game.project(viewer("p2", ViewerAccess::Player));
+    assert!(waiting.allowed_actions.iter().any(|a| a.action_type == "pass_card"));
+    assert!(waiting.public_state["summary"].as_str().unwrap().contains("还需 2 人"));
+    for (id, access) in [("p2", ViewerAccess::Player), ("p3", ViewerAccess::Player),
+                         ("guest", ViewerAccess::Spectator)] {
+        assert!(!json!(game.project(viewer(id, access))).to_string().contains("\"a2\""));
+    }
     game.apply(
         "p2",
         crate::actions::Action::PassCard("b".into()),
@@ -464,6 +469,10 @@ fn news_passes_the_cards_chosen_before_any_card_arrives() {
     )
     .unwrap();
     assert!(game.hand("p2").iter().any(|card| card.id == "a2"));
+    for id in ["p1", "p2", "p3"] {
+        let data = json!(game.project(viewer(id, ViewerAccess::Player))).to_string();
+        assert_eq!(data.contains("\"a2\""), id == "p2");
+    }
     assert!(game.hand("p3").iter().any(|card| card.id == "b"));
     assert!(game.hand("p1").iter().any(|card| card.id == "c"));
     assert!(game.pending.is_none());
@@ -1698,4 +1707,22 @@ fn schema_1_3_layout_and_target_options_cover_roles_spectator_and_endgame() {
         assert!(v.allowed_actions.is_empty());
         assert!(v.public_state["summary"].as_str().is_some_and(|s| !s.is_empty()));
     }
+}
+#[test]
+fn only_showdown_reveals_doubt_totals_and_harmony_score() {
+    let mut game = board(3);
+    for (id, role) in [("p1", Role::Home), ("p2", Role::Culprit), ("p3", Role::Lady)] {
+        game.hands.get_mut(id).unwrap().push(card(id, role));
+    }
+    game.doubts.get_mut("p1").unwrap().push(card("one", Role::Council));
+    game.doubts.get_mut("p2").unwrap().extend([card("two", Role::Health), card("three", Role::ClassRep)]);
+    game.doubts.get_mut("p3").unwrap().push(card("negative", Role::Alien));
+    let before = game.project(viewer("guest", ViewerAccess::Spectator));
+    assert!(before.public_state.get("doubt_scores").is_none());
+    game.judge(&mut Vec::new());
+    let after = game.project(viewer("guest", ViewerAccess::Spectator));
+    assert_eq!(after.public_state["doubt_scores"], json!({"p1":3,"p2":3,"p3":0}));
+    assert_eq!(after.public_state["outcome"]["imprisoned"], json!(["p1","p2"]));
+    assert_eq!(after.public_state["outcome"]["harmony_total"], 0);
+    assert_eq!(after.public_state["harmony_need"], harmony_need(3));
 }

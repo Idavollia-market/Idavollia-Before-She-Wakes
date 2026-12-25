@@ -358,8 +358,8 @@ impl Board {
             format!("{}获胜。", names.join("、"))
         };
         let summary = format!(
-            "{roster}。{prison}。调和{}，能力值 {harmony_total}。{ending}",
-            if harmony_ok { "成功" } else { "失败" }
+            "{roster}。{prison}。调和{}，能力值 {harmony_total}，目标 {}。{ending}",
+            if harmony_ok { "成功" } else { "失败" }, harmony_need(self.player_count())
         );
         self.note = summary.clone();
         self.outcome = Some(Outcome {
@@ -385,6 +385,11 @@ impl Board {
         ));
     }
 
+    pub(super) fn doubt_score(&self, actor: &str) -> i32 {
+        self.doubts.get(actor).into_iter().flatten()
+            .map(|card| card.role.mp()).sum::<i32>().max(0)
+    }
+
     /// 按全员质疑牌能力值总和（无牌或负分均按 0 计）判定监禁：最高分大于 0 且非全员同分时，最高分玩家被监禁。
     pub(super) fn imprisoned(&self) -> Vec<String> {
         if self.seats.is_empty() {
@@ -393,14 +398,7 @@ impl Board {
         let scored: Vec<(String, i32)> = self
             .seats
             .iter()
-            .map(|seat| {
-                let total: i32 = self
-                    .doubts
-                    .get(&seat.actor_id)
-                    .map(|cards| cards.iter().map(|card| card.role.mp()).sum())
-                    .unwrap_or(0);
-                (seat.actor_id.clone(), total.max(0))
-            })
+            .map(|seat| (seat.actor_id.clone(), self.doubt_score(&seat.actor_id)))
             .collect();
         let max = scored.iter().map(|(_, score)| *score).max().unwrap_or(0);
         if max <= 0 {

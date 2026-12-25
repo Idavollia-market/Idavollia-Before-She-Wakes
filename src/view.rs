@@ -194,6 +194,12 @@ impl Board {
                         tone: BadgeTone::Accent,
                     });
                 }
+                if over {
+                    badges.push(TableBadge {
+                        label: format!("质疑 {} 分", self.doubt_score(&seat.actor_id)),
+                        tone: BadgeTone::Neutral,
+                    });
+                }
                 if over && winners.iter().any(|id| id == &seat.actor_id) {
                     badges.push(TableBadge {
                         label: "获胜".into(),
@@ -214,7 +220,7 @@ impl Board {
                         shown.push(item);
                     }
                     for card in doubt_cards {
-                        shown.push(face_card(card.role, Some("质疑".into()), None));
+                        shown.push(face_card(card.role, Some(format!("质疑 {:+}", card.role.mp())), None));
                     }
                 }
                 let visible_count = if mine && viewer.viewer_id == seat.actor_id {
@@ -257,7 +263,7 @@ impl Board {
         let harmony_cards = if over {
             self.harmony
                 .iter()
-                .map(|card| face_card(card.role, None, None))
+                .map(|card| face_card(card.role, Some(format!("调和 {:+}", card.role.mp())), None))
                 .collect()
         } else if self.harmony.is_empty() {
             Vec::new()
@@ -502,7 +508,9 @@ impl Board {
             Stage::Play => match &self.pending {
                 Some(Pending::Exchange { .. }) => "正在交换手牌。".into(),
                 Some(Pending::ReturnCard { .. }) => "正在交还手牌。".into(),
-                Some(Pending::News { .. }) => "正在依次传牌。".into(),
+                Some(Pending::News { waiting, .. }) => format!(
+                    "还需 {} 人选牌，全部选好后同时传给左手边。", waiting.len()
+                ),
                 Some(Pending::Infected { .. }) => "正在结算感染者。".into(),
                 Some(Pending::Pretend { source_id, .. }) => format!("轮到{}出牌。", self.seat_name(source_id)),
                 Some(Pending::Aim { .. }) | None => format!("轮到{}出牌。", self.seat_name(&self.active)),
@@ -571,6 +579,9 @@ impl Board {
             public.insert("doubt_counts".into(), json!(doubt_counts));
         }
         if let Some(item) = &self.outcome {
+            let scores: BTreeMap<_, _> = self.seats.iter()
+                .map(|seat| (&seat.actor_id, self.doubt_score(&seat.actor_id))).collect();
+            public.insert("doubt_scores".into(), json!(scores));
             public.insert(
                 "outcome".into(),
                 json!({
